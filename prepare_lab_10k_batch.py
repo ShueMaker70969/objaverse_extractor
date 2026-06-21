@@ -56,6 +56,42 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=1001)
     parser.add_argument("--min-score", type=int, default=2)
     parser.add_argument(
+        "--uid-download-workers",
+        type=int,
+        default=4,
+        help="Number of UIDs Stage 1 should download concurrently.",
+    )
+    parser.add_argument(
+        "--download-processes",
+        type=int,
+        default=1,
+        help="Objaverse internal download processes per UID. Keep this at 1 unless deliberately testing otherwise.",
+    )
+    parser.add_argument(
+        "--download-retries",
+        type=int,
+        default=2,
+        help="Retry count per UID for Stage 1 downloads.",
+    )
+    parser.add_argument(
+        "--download-timeout-seconds",
+        type=float,
+        default=600.0,
+        help="Per-UID Objaverse download timeout passed to Stage 1. Use 0 to disable.",
+    )
+    parser.add_argument(
+        "--extract-processes",
+        type=int,
+        default=16,
+        help="CPU worker processes for Stage 1 extraction.",
+    )
+    parser.add_argument(
+        "--asset-batch-size",
+        type=int,
+        default=200,
+        help="Number of selected UIDs to download/extract/delete per Stage 1 chunk.",
+    )
+    parser.add_argument(
         "--exclude-uids",
         type=Path,
         action="append",
@@ -256,6 +292,12 @@ def build_stage1_command(
     source_dir: Path,
     selected_count: int,
     stage1_script_dir: Path,
+    uid_download_workers: int,
+    download_processes: int,
+    download_retries: int,
+    download_timeout_seconds: float,
+    extract_processes: int,
+    asset_batch_size: int,
 ) -> str:
     stage1_script = stage1_script_dir / "stage1_pull_extract_objaverse.py"
     candidate_jsonl = source_dir / "stage1_candidate_uid.jsonl"
@@ -270,11 +312,12 @@ def build_stage1_command(
             "  --seed 0 \\",
             "  --download \\",
             "  --extract \\",
-            "  --uid-download-workers 4 \\",
-            "  --download-processes 1 \\",
-            "  --download-retries 2 \\",
-            "  --extract-processes 16 \\",
-            "  --asset-batch-size 200 \\",
+            f"  --uid-download-workers {uid_download_workers} \\",
+            f"  --download-processes {download_processes} \\",
+            f"  --download-retries {download_retries} \\",
+            f"  --download-timeout-seconds {download_timeout_seconds:g} \\",
+            f"  --extract-processes {extract_processes} \\",
+            f"  --asset-batch-size {asset_batch_size} \\",
             f'  --objaverse-cache-dir "{(batch_dir / "objaverse_cache").as_posix()}" \\',
             "  --delete-assets-after-extract",
             "",
@@ -286,6 +329,18 @@ def main() -> None:
     args = parse_args()
     if args.sample_size <= 0:
         raise SystemExit("--sample-size must be positive")
+    if args.uid_download_workers <= 0:
+        raise SystemExit("--uid-download-workers must be positive")
+    if args.download_processes <= 0:
+        raise SystemExit("--download-processes must be positive")
+    if args.download_retries < 0:
+        raise SystemExit("--download-retries must be >= 0")
+    if args.download_timeout_seconds < 0:
+        raise SystemExit("--download-timeout-seconds must be >= 0")
+    if args.extract_processes <= 0:
+        raise SystemExit("--extract-processes must be positive")
+    if args.asset_batch_size <= 0:
+        raise SystemExit("--asset-batch-size must be positive")
 
     batch_dir = args.batch_dir
     source_dir = batch_dir / "source"
@@ -349,7 +404,18 @@ def main() -> None:
     write_text_lines(source_dir / "requested_uids.txt", [str(row_uid(row)) for row in selected])
     write_text_lines(source_dir / "excluded_uids.txt", sorted(excluded_uids))
 
-    command_text = build_stage1_command(batch_dir, source_dir, selected_count, stage1_script_dir)
+    command_text = build_stage1_command(
+        batch_dir,
+        source_dir,
+        selected_count,
+        stage1_script_dir,
+        args.uid_download_workers,
+        args.download_processes,
+        args.download_retries,
+        args.download_timeout_seconds,
+        args.extract_processes,
+        args.asset_batch_size,
+    )
     command_path = source_dir / "run_stage1_download_extract.sh"
     command_path.write_text(command_text, encoding="utf-8")
 
@@ -363,6 +429,15 @@ def main() -> None:
         "seed": args.seed,
         "min_score": args.min_score,
         "reject_flags": list(DEFAULT_REJECT_FLAGS),
+        "stage1_command_config": {
+            "uid_download_workers": args.uid_download_workers,
+            "download_processes": args.download_processes,
+            "download_retries": args.download_retries,
+            "download_timeout_seconds": args.download_timeout_seconds,
+            "extract_processes": args.extract_processes,
+            "asset_batch_size": args.asset_batch_size,
+            "delete_assets_after_extract": True,
+        },
         "candidate_counts": candidate_counts,
         "auto_exclude_existing_batches": not args.no_auto_exclude_existing_batches,
         "existing_batches_dir": str(existing_batches_dir),

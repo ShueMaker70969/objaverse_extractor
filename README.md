@@ -66,7 +66,11 @@ python "$V1_ROOT/essential_scripts/lab_server/prepare_lab_10k_batch.py" \
   --batch-dir "$BATCH_DIR" \
   --exclude-uids "$V1_ROOT/essential_scripts/lab_server/gold10k_reference/selected_uids.txt" \
   --sample-size 10000 \
-  --seed 1001
+  --seed 1001 \
+  --uid-download-workers 4 \
+  --download-processes 1 \
+  --extract-processes 16 \
+  --asset-batch-size 200
 ```
 
 By default, `prepare_lab_10k_batch.py` also scans existing sibling batch
@@ -155,7 +159,11 @@ python "$V1_ROOT/essential_scripts/lab_server/prepare_lab_10k_batch.py" \
   --batch-dir "$V1_ROOT/batches/batch_0002_lab10k_YYYYMMDD" \
   --exclude-uids "$V1_ROOT/essential_scripts/lab_server/gold10k_reference/selected_uids.txt" \
   --sample-size 10000 \
-  --seed 1002
+  --seed 1002 \
+  --uid-download-workers 4 \
+  --download-processes 1 \
+  --extract-processes 16 \
+  --asset-batch-size 200
 ```
 
 For the current first-new-batch goal, manually exclude only the old gold 10k.
